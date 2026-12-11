@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>오목 게임</title>
+
+<style>
+body{
+    font-family:Arial,sans-serif;
+    text-align:center;
+    background:#f5f5f5;
+    margin:0;
+    padding:20px;
+}
+
+h1{
+    margin-bottom:10px;
+}
+
+#status{
+    font-size:20px;
+    font-weight:bold;
+    margin-bottom:15px;
+}
+
+canvas{
+    background:#DEB887;
+    border:3px solid #444;
+    box-shadow:0 4px 10px rgba(0,0,0,0.3);
+    max-width:100%;
+}
+
+button{
+    margin-top:15px;
+    padding:10px 20px;
+    font-size:16px;
+    cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<h1>오목 (보통 난이도)</h1>
+<div id="status">당신 차례 (흑돌)</div>
+
+<canvas id="board" width="600" height="600"></canvas>
+<br>
+<button onclick="restart()">새 게임</button>
+
+<script>
+const SIZE = 15;
+const CELL = 40;
+
+const EMPTY = 0;
+const PLAYER = 1;
+const AI = 2;
+
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d");
+const statusText = document.getElementById("status");
+
+let gameOver = false;
+
+let board = Array.from(
+    {length:SIZE},
+    ()=>Array(SIZE).fill(EMPTY)
+);
+
+function drawBoard(){
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    for(let i=0;i<SIZE;i++){
+
+        ctx.beginPath();
+        ctx.moveTo(20,i*CELL+20);
+        ctx.lineTo(580,i*CELL+20);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(i*CELL+20,20);
+        ctx.lineTo(i*CELL+20,580);
+        ctx.stroke();
+    }
+
+    for(let y=0;y<SIZE;y++){
+        for(let x=0;x<SIZE;x++){
+
+            if(board[y][x]===EMPTY) continue;
+
+            ctx.beginPath();
+
+            ctx.arc(
+                x*CELL+20,
+                y*CELL+20,
+                16,
+                0,
+                Math.PI*2
+            );
+
+            ctx.fillStyle=
+                board[y][x]===PLAYER
+                ? "#000"
+                : "#fff";
+
+            ctx.fill();
+            ctx.stroke();
+        }
+    }
+}
+
+function countDirection(x,y,dx,dy,player){
+
+    let count=0;
+
+    let nx=x+dx;
+    let ny=y+dy;
+
+    while(
+        nx>=0 &&
+        ny>=0 &&
+        nx<SIZE &&
+        ny<SIZE &&
+        board[ny][nx]===player
+    ){
+        count++;
+        nx+=dx;
+        ny+=dy;
+    }
+
+    return count;
+}
+
+function checkWin(x,y,player){
+
+    const dirs=[
+        [1,0],
+        [0,1],
+        [1,1],
+        [1,-1]
+    ];
+
+    for(let [dx,dy] of dirs){
+
+        let total=1;
+
+        total += countDirection(
+            x,y,dx,dy,player
+        );
+
+        total += countDirection(
+            x,y,-dx,-dy,player
+        );
+
+        if(total>=5) return true;
+    }
+
+    return false;
+}
+
+function evaluatePosition(x,y){
+
+    if(board[y][x]!==EMPTY) return -1;
+
+    let score=0;
+
+    const dirs=[
+        [1,0],
+        [0,1],
+        [1,1],
+        [1,-1]
+    ];
+
+    dirs.forEach(([dx,dy])=>{
+
+        let aiCount =
+        countDirection(x,y,dx,dy,AI)
+        + countDirection(x,y,-dx,-dy,AI);
+
+        let playerCount =
+        countDirection(x,y,dx,dy,PLAYER)
+        + countDirection(x,y,-dx,-dy,PLAYER);
+
+        score += aiCount * aiCount * 12;
+        score += playerCount * playerCount * 10;
+
+    });
+
+    const center = 7;
+    score +=
+        14 -
+        (Math.abs(x-center)+
+        Math.abs(y-center));
+
+    return score;
+}
+
+function aiMove(){
+
+    let bestScore=-1;
+    let bestX=0;
+    let bestY=0;
+
+    for(let y=0;y<SIZE;y++){
+        for(let x=0;x<SIZE;x++){
+
+            const score =
+            evaluatePosition(x,y);
+
+            if(score>bestScore){
+
+                bestScore=score;
+                bestX=x;
+                bestY=y;
+            }
+        }
+    }
+
+    board[bestY][bestX]=AI;
+
+    drawBoard();
+
+    if(
+        checkWin(
+            bestX,
+            bestY,
+            AI
+        )
+    ){
+        statusText.textContent =
+        "AI 승리!";
+        gameOver=true;
+        return;
+    }
+
+    statusText.textContent =
+    "당신 차례 (흑돌)";
+}
+
+canvas.addEventListener(
+"click",
+e=>{
+
+    if(gameOver) return;
+
+    const rect =
+    canvas.getBoundingClientRect();
+
+    const x =
+    Math.round(
+        (e.clientX-rect.left-20)
+        /CELL
+    );
+
+    const y =
+    Math.round(
+        (e.clientY-rect.top-20)
+        /CELL
+    );
+
+    if(
+        x<0||x>=SIZE||
+        y<0||y>=SIZE
+    ) return;
+
+    if(board[y][x]!==EMPTY)
+        return;
+
+    board[y][x]=PLAYER;
+
+    drawBoard();
+
+    if(
+        checkWin(
+            x,
+            y,
+            PLAYER
+        )
+    ){
+        statusText.textContent =
+        "당신 승리!";
+        gameOver=true;
+        return;
+    }
+
+    statusText.textContent =
+    "AI 생각 중...";
+
+    setTimeout(aiMove,300);
+});
+
+function restart(){
+
+    board=
+    Array.from(
+        {length:SIZE},
+        ()=>Array(SIZE).fill(EMPTY)
+    );
+
+    gameOver=false;
+
+    statusText.textContent =
+    "당신 차례 (흑돌)";
+
+    drawBoard();
+}
+
+drawBoard();
+</script>
+
+</body>
+</html>
